@@ -117,7 +117,6 @@ export default function WritePage() {
           <h1 className="mt-2 font-serif text-3xl font-extrabold">하모니넷 기사 작성</h1>
           <p className="mt-3 text-sm leading-6 text-neutral-600">일반 가입자가 작성한 기사는 관리자 검토 후 공개되며, 승인된 기사 작성자는 바로 공개할 수 있습니다.</p>
           <p className="mt-1 text-sm leading-6 text-neutral-600">사진을 여러 장 첨부하고 본문에 배치할 수 있습니다. 더 체계적인 편집이 필요한 기사글은 <a href="http://huss.harmonynet.kr/wp-admin" target="_blank" rel="noopener noreferrer" className="font-semibold text-red-700 underline hover:no-underline">하모니넷 편집자 페이지</a>에서 작성해 주세요.</p>
-          <p className="mt-1 text-sm leading-6 text-neutral-600"><a href="https://gemini.google.com/gem/1TilsgjEDuajEU30S-sKZNl_LGYzLvhw7?usp=sharing" target="_blank" rel="noopener noreferrer" className="font-semibold text-red-700 underline hover:no-underline">AI기사작성도우미</a>를 활용해 기사 초안을 작성해 보세요.</p>
         </div>
 
         {!firebaseConfigured ? (
