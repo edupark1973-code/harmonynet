@@ -39,19 +39,25 @@ export default function LocalCompanyGallery() {
   const [selected, setSelected] = useState<PortfolioItem | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let active = true;
-    fetch(`${API_BASE}/portfolio?per_page=100&_embed=1`)
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15000);
+    fetch(`${API_BASE}/portfolio?per_page=100&_embed=wp:featuredmedia,wp:term&_fields=id,title,content,portfolio_category,_links,_embedded`, { signal: controller.signal })
       .then((response) => {
         if (!response.ok) throw new Error(String(response.status));
         return response.json();
       })
-      .then((data: PortfolioItem[]) => { if (active) setItems(data); })
+      .then((data: unknown) => {
+        if (!Array.isArray(data)) throw new Error('Invalid portfolio response');
+        if (active) setItems(data as PortfolioItem[]);
+      })
       .catch(() => { if (active) setError(true); })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, []);
+      .finally(() => { clearTimeout(timeout); if (active) setLoading(false); });
+    return () => { active = false; clearTimeout(timeout); controller.abort(); };
+  }, [attempt]);
 
   const categories = useMemo(() => {
     const termMap = new Map<number, { id: number; name: string; count: number }>();
@@ -79,7 +85,7 @@ export default function LocalCompanyGallery() {
   }
 
   if (error) {
-    return <div className="section-empty"><span>LOAD ERROR</span><p>기업 정보를 불러오지 못했습니다.</p><button type="button" onClick={() => location.reload()}>다시 시도 →</button></div>;
+    return <div className="section-empty" role="alert"><span>LOAD ERROR</span><p>기업 정보를 불러오지 못했습니다.</p><button type="button" onClick={() => { setError(false); setLoading(true); setAttempt((value) => value + 1); }}>다시 시도 →</button></div>;
   }
 
   return (
