@@ -67,7 +67,7 @@ export default function CategoryPage({ params }: CategoryPageProps) {
             const external = [...uniquePosts.values()]
               .filter((post) => !hiddenIds.has(post.id))
               .map((post) => normalizeExternalPost(post, overrides))
-              .filter((post) => post.categorySlug === 'opinion' || nativeOpinionIds.has(Number(post.id)));
+              .filter((post) => post.categorySlug === 'opinion' || (!overrides.has(Number(post.id)) && nativeOpinionIds.has(Number(post.id))));
             setPosts([...external, ...localPosts.filter((post) => post.categorySlug === 'opinion')]
               .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()));
           }
@@ -75,14 +75,15 @@ export default function CategoryPage({ params }: CategoryPageProps) {
         }
         const categoryId = CATEGORY_IDS[slug];
         const endpoint = categoryId
-          ? `${WP_POSTS_URL}?_embed=1&categories=${categoryId}&per_page=20`
-          : `${WP_POSTS_URL}?_embed=1&per_page=20`;
+          ? `${WP_POSTS_URL}?_embed=1&categories=${categoryId}&per_page=100`
+          : `${WP_POSTS_URL}?_embed=1&per_page=100`;
         const res = await fetch(endpoint);
         if (!res.ok) throw new Error(`Status ${res.status}`);
-        const [data, hiddenIds, overrides] = await Promise.all([
+        const [data, hiddenIds, overrides, localPosts] = await Promise.all([
           res.json() as Promise<WPPost[]>,
           fetchHiddenExternalPostIds(),
           fetchExternalCategoryOverrides(),
+          fetchPublishedLocalPosts(),
         ]);
         const movedIds = [...overrides].filter(([, category]) => category === slug).map(([id]) => id);
         const movedPosts = (await Promise.all(Array.from({ length: Math.ceil(movedIds.length / 50) }, async (_, index) => {
@@ -93,10 +94,11 @@ export default function CategoryPage({ params }: CategoryPageProps) {
         if (isMounted) {
           setVisibleListCount(10);
           const uniquePosts = new Map([...data, ...movedPosts].map((post) => [post.id, post]));
-          setPosts([...uniquePosts.values()]
+          const external = [...uniquePosts.values()]
             .filter((post) => !hiddenIds.has(post.id))
             .map((post) => normalizeExternalPost(post, overrides))
-            .filter((post) => post.categorySlug === slug || (!overrides.has(Number(post.id)) && post.categoryId === categoryId))
+            .filter((post) => post.categorySlug === slug || (!overrides.has(Number(post.id)) && post.categorySlug !== 'opinion' && post.categoryId === categoryId));
+          setPosts([...external, ...localPosts.filter((post) => post.categorySlug === slug)]
             .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()));
         }
       } catch (err) {

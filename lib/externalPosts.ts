@@ -33,6 +33,17 @@ export function normalizeExternalPost(post: WPPost, overrides: Map<number, Exter
     if (post.categories.includes(EXTERNAL_OPINION_CATEGORY_ID) || hasOpinionCategory) {
       return { ...normalized, categorySlug: 'opinion', categoryName: '오피니언' };
     }
+    const categoryId = normalized.categoryId === 25 || normalized.categoryId === 72
+      ? normalized.categoryId
+      : post.categories.find((id) => id === 25 || id === 72);
+    if (categoryId) {
+      return {
+        ...normalized,
+        categoryId,
+        categorySlug: categoryId === 72 ? 'huss' : 'local',
+        categoryName: categoryId === 72 ? '대학소식' : '로컬소식',
+      };
+    }
     return normalized;
   }
   return {
