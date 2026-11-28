@@ -158,3 +158,6 @@ body {
   .wp-content { font-size: 14px; }
   .wp-content .wp-show-posts, .wp-content .elementor-posts-container { grid-template-columns: 1fr; }
 }
+.wp-content .local-article-large {
+  font-size: 1.3em;
+}

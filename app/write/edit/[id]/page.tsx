@@ -9,6 +9,7 @@ import { getDb, getStorageClient } from '@/lib/firebase';
 import { useAuth } from '@/components/AuthProvider';
 import { SectionHeader } from '@/components/SectionShell';
 import SiteFooter from '@/components/SiteFooter';
+import ArticleFormatting from '@/components/ArticleFormatting';
 
 const TRANSPARENT_IMAGE = 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=';
 
@@ -18,6 +19,7 @@ export default function EditArticlePage({ params }: EditPageProps) {
   const { id } = use(params);
   const { user, role, loading } = useAuth();
   const [title, setTitle] = useState('');
+  const [authorName, setAuthorName] = useState('');
   const [content, setContent] = useState('');
   const [category, setCategory] = useState('local');
   const [status, setStatus] = useState<'draft' | 'pending' | 'published'>('published');
@@ -38,6 +40,7 @@ export default function EditArticlePage({ params }: EditPageProps) {
         return;
       }
       setTitle(data.title || '');
+      setAuthorName(typeof data.authorName === 'string' ? data.authorName : '');
       setContent(data.content || '');
       setCategory(data.category || 'local');
       setStatus(data.status === 'draft' || data.status === 'published' ? data.status : 'pending');
@@ -84,7 +87,7 @@ export default function EditArticlePage({ params }: EditPageProps) {
         return getDownloadURL((await uploadBytes(imageRef, imageFile, { contentType: imageFile.type })).ref);
       }));
       const nextImageUrls = [...imageUrls, ...uploadedImageUrls];
-      await updateDoc(doc(getDb(), 'localPosts', id), { title: title.trim(), content: content.trim(), category, status, imageUrl: nextImageUrls[0] || '', imageUrls: nextImageUrls, imageAlt: title.trim(), updatedAt: new Date().toISOString() });
+      await updateDoc(doc(getDb(), 'localPosts', id), { title: title.trim(), authorName: authorName.trim() || user.displayName || '하모니넷 작성자', content: content.trim(), category, status, imageUrl: nextImageUrls[0] || '', imageUrls: nextImageUrls, imageAlt: title.trim(), updatedAt: new Date().toISOString() });
       setImageUrls(nextImageUrls);
       setImageFiles([]);
       setMessage(status === 'draft' ? '임시저장되었습니다.' : status === 'published' ? '수정된 기사가 공개되었습니다.' : '수정되었습니다. 관리자 재승인 후 공개됩니다.');
@@ -109,6 +112,7 @@ export default function EditArticlePage({ params }: EditPageProps) {
         ) : (
           <form onSubmit={handleSubmit} className="mt-8 space-y-5 rounded-lg border border-neutral-200 bg-white p-6 shadow-sm">
             <label className="block"><span className="mb-2 block text-sm font-bold">제목</span><input value={title} onChange={(event) => setTitle(event.target.value)} className="w-full rounded border border-neutral-300 px-4 py-3 text-sm" /></label>
+            <label className="block"><span className="mb-2 block text-sm font-bold">기자명</span><input value={authorName} onChange={(event) => setAuthorName(event.target.value)} className="w-full rounded border border-neutral-300 px-4 py-3 text-sm" placeholder={user.displayName || '하모니넷 작성자'} /><span className="mt-1 block text-xs text-neutral-500">기사에 표시할 이름을 입력하세요. 비워두면 로그인한 이름이 표시됩니다.</span></label>
             <label className="block"><span className="mb-2 block text-sm font-bold">분야</span><select value={category} onChange={(event) => setCategory(event.target.value)} className="rounded border border-neutral-300 px-4 py-3 text-sm"><option value="local">로컬소식</option><option value="huss">대학소식</option><option value="opinion">오피니언</option></select></label>
             <div>
               <span className="mb-2 block text-sm font-bold">사진</span>
@@ -119,7 +123,7 @@ export default function EditArticlePage({ params }: EditPageProps) {
                 {imageFiles.map((imageFile, index) => { const photoIndex = imageUrls.length + index; return <li key={`${imageFile.name}-${imageFile.lastModified}-${index}`} className="flex items-center gap-3 rounded bg-neutral-50 px-3 py-2 text-sm"><Image src={photoPreviewUrls[index] || TRANSPARENT_IMAGE} alt={`첨부 사진 ${photoIndex + 1}`} width={80} height={60} unoptimized className="h-14 w-20 shrink-0 rounded object-cover" /><span className="min-w-0 flex-1 truncate">사진 {photoIndex + 1}: {imageFile.name}</span><button type="button" onClick={() => insertPhotoMarker(photoIndex)} className="font-semibold text-red-700 hover:underline">본문에 삽입 [사진{photoIndex + 1}]</button></li>; })}
               </ul>}
             </div>
-            <label className="block"><span className="mb-2 block text-sm font-bold">본문</span><textarea ref={contentRef} value={content} onChange={(event) => setContent(event.target.value)} className="min-h-80 w-full rounded border border-neutral-300 px-4 py-3 text-sm leading-7" placeholder="사진을 넣으려면 [사진1] 같은 마커를 사용하세요." /></label>
+            <div><label htmlFor="article-content" className="mb-2 block text-sm font-bold">본문</label><ArticleFormatting content={content} setContent={setContent} textareaRef={contentRef} /><textarea id="article-content" ref={contentRef} value={content} onChange={(event) => setContent(event.target.value)} className="min-h-80 w-full rounded border border-neutral-300 px-4 py-3 text-sm leading-7" placeholder="사진을 넣으려면 [사진1] 같은 마커를 사용하세요." /></div>
             <div className="flex flex-wrap gap-3"><select value={status} onChange={(event) => setStatus(event.target.value as 'draft' | 'pending' | 'published')} className="rounded border border-neutral-300 px-3 py-2 text-sm">{(role === 'writer' || role === 'admin') && <option value="published">바로 공개</option>}<option value="pending">수정 후 재검토 요청</option><option value="draft">임시저장</option></select><button disabled={saving} className="rounded bg-red-700 px-5 py-2.5 text-sm font-bold text-white disabled:opacity-50">{saving ? '저장 중...' : '수정 저장'}</button></div>
             {message && <p className="text-sm text-red-700">{message}</p>}
           </form>

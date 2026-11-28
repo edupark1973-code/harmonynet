@@ -18,6 +18,14 @@ function linkifyText(value: string) {
   }).join('');
 }
 
+function formatArticleText(value: string): string {
+  const match = /\[(굵게|큰글)\]([\s\S]*?)\[\/\1\]/.exec(value);
+  if (!match || match.index === undefined) return linkifyText(escapeHtml(value).replace(/\n/g, '<br />'));
+  const tag = match[1] === '굵게' ? 'strong' : 'span class="local-article-large"';
+  const closingTag = match[1] === '굵게' ? 'strong' : 'span';
+  return formatArticleText(value.slice(0, match.index)) + `<${tag}>${formatArticleText(match[2])}</${closingTag}>` + formatArticleText(value.slice(match.index + match[0].length));
+}
+
 function toDateString(value: unknown) {
   if (value && typeof value === 'object' && 'toDate' in value && typeof value.toDate === 'function') {
     return value.toDate().toISOString();
@@ -44,7 +52,7 @@ export function normalizeLocalPost(id: string, data: Record<string, unknown>): N
         : escapeHtml(part);
     }
     return part.split(/\n\s*\n/).map((paragraph) => paragraph.trim()).filter(Boolean)
-      .map((paragraph) => `<p>${linkifyText(escapeHtml(paragraph).replace(/\n/g, '<br />'))}</p>`).join('');
+      .map((paragraph) => `<p>${formatArticleText(paragraph)}</p>`).join('');
   }).join('');
   const hasPhotoMarkers = /\[사진\d+\]/.test(content);
   const imageHtml = imageUrl && !hasPhotoMarkers
@@ -54,7 +62,7 @@ export function normalizeLocalPost(id: string, data: Record<string, unknown>): N
     id,
     slug: id,
     title,
-    excerpt: content.slice(0, 180),
+    excerpt: content.replace(/\[\/?(?:굵게|큰글)\]/g, '').replace(/\[사진\d+\]/g, '').slice(0, 180),
     content: imageHtml + bodyHtml,
     date,
     formattedDate: new Intl.DateTimeFormat('ko-KR', { year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(date)).replace(/\. /g, '.').replace(/\.$/, ''),
