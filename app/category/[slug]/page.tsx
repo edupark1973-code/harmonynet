@@ -34,85 +34,75 @@ export default function CategoryPage({ params }: CategoryPageProps) {
 
   const [posts, setPosts] = useState<NormalizedPost[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
+  const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
   const [visibleListCount, setVisibleListCount] = useState(10);
 
   useEffect(() => {
     let isMounted = true;
     async function loadCategoryPosts() {
-      try {
-        setLoading(true);
-        if (slug === 'opinion') {
-          const [hiddenIds, overrides, localPosts] = await Promise.all([
-            fetchHiddenExternalPostIds(),
-            fetchExternalCategoryOverrides(),
-            fetchPublishedLocalPosts(),
-          ]);
-          const opinionCategoryId = EXTERNAL_OPINION_CATEGORY_ID;
-          const endpoint = opinionCategoryId
-            ? `${WP_POSTS_URL}?_embed=1&categories=${opinionCategoryId}&per_page=100`
-            : `${WP_POSTS_URL}?_embed=1&per_page=100`;
-          const response = await fetch(endpoint);
-          if (!response.ok) throw new Error(`Status ${response.status}`);
-          const data = await response.json() as WPPost[];
-          const nativeOpinionIds = new Set(opinionCategoryId ? data.filter((post) => post.categories.includes(opinionCategoryId)).map((post) => post.id) : []);
-          const movedIds = [...overrides].filter(([, category]) => category === 'opinion').map(([id]) => id);
-          const movedPosts = (await Promise.all(Array.from({ length: Math.ceil(movedIds.length / 50) }, async (_, index) => {
-            const ids = movedIds.slice(index * 50, index * 50 + 50);
-            const result = await fetch(`${WP_POSTS_URL}?_embed=1&include=${ids.join(',')}&per_page=50`);
-            return result.ok ? await result.json() as WPPost[] : [];
-          }))).flat();
-          if (isMounted) {
-            setVisibleListCount(10);
-            const uniquePosts = new Map([...data, ...movedPosts].map((post) => [post.id, post]));
-            const external = [...uniquePosts.values()]
-              .filter((post) => !hiddenIds.has(post.id))
-              .map((post) => normalizeExternalPost(post, overrides))
-              .filter((post) => post.categorySlug === 'opinion' || (!overrides.has(Number(post.id)) && nativeOpinionIds.has(Number(post.id))));
-            setPosts([...external, ...localPosts.filter((post) => post.categorySlug === 'opinion')]
-              .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()));
-          }
-          return;
-        }
-        const categoryId = CATEGORY_IDS[slug];
-        const endpoint = categoryId
-          ? `${WP_POSTS_URL}?_embed=1&categories=${categoryId}&per_page=100`
-          : `${WP_POSTS_URL}?_embed=1&per_page=100`;
-        const res = await fetch(endpoint);
-        if (!res.ok) throw new Error(`Status ${res.status}`);
-        const [data, hiddenIds, overrides, localPosts] = await Promise.all([
-          res.json() as Promise<WPPost[]>,
-          fetchHiddenExternalPostIds(),
-          fetchExternalCategoryOverrides(),
-          fetchPublishedLocalPosts(),
-        ]);
-        const movedIds = [...overrides].filter(([, category]) => category === slug).map(([id]) => id);
-        const movedPosts = (await Promise.all(Array.from({ length: Math.ceil(movedIds.length / 50) }, async (_, index) => {
-          const ids = movedIds.slice(index * 50, index * 50 + 50);
-          const response = await fetch(`${WP_POSTS_URL}?_embed=1&include=${ids.join(',')}&per_page=50`);
-          return response.ok ? await response.json() as WPPost[] : [];
-        }))).flat();
-        if (isMounted) {
-          setVisibleListCount(10);
-          const uniquePosts = new Map([...data, ...movedPosts].map((post) => [post.id, post]));
-          const external = [...uniquePosts.values()]
-            .filter((post) => !hiddenIds.has(post.id))
-            .map((post) => normalizeExternalPost(post, overrides))
-            .filter((post) => post.categorySlug === slug || (!overrides.has(Number(post.id)) && post.categorySlug !== 'opinion' && post.categoryId === categoryId));
-          setPosts([...external, ...localPosts.filter((post) => post.categorySlug === slug)]
-            .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()));
-        }
-      } catch (err) {
-        console.error('Category fetch error:', err);
-      } finally {
-        if (isMounted) setLoading(false);
+      setLoading(true);
+      setError('');
+      setPosts([]);
+      setVisibleListCount(10);
+      const categoryId = slug === 'opinion' ? EXTERNAL_OPINION_CATEGORY_ID : CATEGORY_IDS[slug];
+      const fields = '_embed=author,wp:featuredmedia,wp:term&_fields=id,date,slug,title,excerpt,content,categories,featured_media,_embedded';
+      async function fetchPosts(query: string): Promise<WPPost[]> {
+        const response = await fetch(`${WP_POSTS_URL}?${fields}&${query}`, { signal: AbortSignal.timeout(15000) });
+        if (!response.ok) throw new Error(`Status ${response.status}`);
+        const data: unknown = await response.json();
+        if (!Array.isArray(data)) throw new Error('Invalid posts response');
+        return data as WPPost[];
       }
+      const localPromise = fetchPublishedLocalPosts(true).then((posts) => {
+        const local = posts.filter((post) => post.categorySlug === slug);
+        if (isMounted && local.length > 0) { setPosts(local); setLoading(false); }
+        return local;
+      });
+      const nativePromise = fetchPosts(`${categoryId ? `categories=${categoryId}&` : ''}per_page=100`);
+      const hiddenPromise = fetchHiddenExternalPostIds(true);
+      const overridesPromise = fetchExternalCategoryOverrides();
+      const [localResult, nativeResult, hiddenResult, overridesResult] = await Promise.allSettled([
+        localPromise, nativePromise, hiddenPromise, overridesPromise,
+      ] as const);
+      if (!isMounted) return;
+      const local = localResult.status === 'fulfilled' ? localResult.value : [];
+      if (overridesResult.status === 'rejected' || hiddenResult.status === 'rejected') {
+        setError('가져온 기사 설정을 불러오지 못했습니다. 다시 시도해 주세요.');
+        setLoading(false);
+        return;
+      }
+      const overrides = overridesResult.value;
+      const hiddenIds = hiddenResult.value;
+      const native = nativeResult.status === 'fulfilled' ? nativeResult.value : [];
+      function showPosts(externalPosts: WPPost[]) {
+        if (!isMounted) return;
+        const unique = new Map(externalPosts.map((post) => [post.id, post]));
+        const external = [...unique.values()]
+          .filter((post) => !hiddenIds.has(post.id))
+          .map((post) => normalizeExternalPost(post, overrides))
+          .filter((post) => post.categorySlug === slug);
+        setPosts([...external, ...local].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()));
+        setLoading(false);
+      }
+      showPosts(native);
+      if (nativeResult.status === 'rejected' || localResult.status === 'rejected') setError('일부 기사를 불러오지 못했습니다. 다시 시도해 주세요.');
+      const nativeIds = new Set(native.map((post) => post.id));
+      const movedIds = [...overrides].filter(([id, category]) => category === slug && !nativeIds.has(id)).map(([id]) => id);
+      const movedResults = await Promise.allSettled(Array.from({ length: Math.ceil(movedIds.length / 50) }, (_, index) => {
+        const ids = movedIds.slice(index * 50, index * 50 + 50);
+        return fetchPosts(`include=${ids.join(',')}&per_page=50`);
+      }));
+      if (!isMounted) return;
+      showPosts([...native, ...movedResults.flatMap((result) => result.status === 'fulfilled' ? result.value : [])]);
+      if (movedResults.some((result) => result.status === 'rejected')) setError('일부 기사를 불러오지 못했습니다. 다시 시도해 주세요.');
     }
 
     loadCategoryPosts();
     return () => {
       isMounted = false;
     };
-  }, [slug]);
+  }, [slug, attempt]);
 
   const featuredPost = posts[0];
   const leadSidePosts = posts.slice(1, 3);
@@ -129,6 +119,7 @@ export default function CategoryPage({ params }: CategoryPageProps) {
           </div>
           <p>지역의 오늘을 기록하고<br className="hidden sm:block" /> 내일의 변화를 읽습니다.</p>
         </div>
+        {error && <div role="alert" className="mb-6 rounded border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">{error} <button type="button" onClick={() => setAttempt((value) => value + 1)} className="font-bold underline">다시 시도</button></div>}
         {loading ? (
           <div className="grid grid-cols-1 gap-6 md:grid-cols-3 animate-pulse">
             {[...Array(6)].map((_, i) => (

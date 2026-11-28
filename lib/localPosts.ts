@@ -75,7 +75,7 @@ export function normalizeLocalPost(id: string, data: Record<string, unknown>): N
   };
 }
 
-export async function fetchPublishedLocalPosts(): Promise<NormalizedPost[]> {
+export async function fetchPublishedLocalPosts(throwOnError = false): Promise<NormalizedPost[]> {
   if (!isFirebaseConfigured) return [];
   try {
     const postsQuery = query(collection(getDb(), 'localPosts'), where('status', '==', 'published'));
@@ -85,17 +85,19 @@ export async function fetchPublishedLocalPosts(): Promise<NormalizedPost[]> {
       .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
   } catch (error) {
     console.error('Local posts fetch error:', error);
+    if (throwOnError) throw error;
     return [];
   }
 }
 
-export async function fetchHiddenExternalPostIds(): Promise<Set<number>> {
+export async function fetchHiddenExternalPostIds(throwOnError = false): Promise<Set<number>> {
   if (!isFirebaseConfigured) return new Set();
   try {
     const snapshot = await getDocs(collection(getDb(), 'hiddenExternalPosts'));
     return new Set(snapshot.docs.map((item) => Number(item.id)).filter((id) => Number.isInteger(id) && id > 0));
   } catch (error) {
     console.error('Hidden external posts fetch error:', error);
+    if (throwOnError) throw error;
     return new Set();
   }
 }

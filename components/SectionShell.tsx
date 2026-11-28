@@ -6,10 +6,10 @@ export function SectionHeader() {
   return (
     <>
       <div className="subpage-topline">
-        <div className="subpage-shell flex items-center justify-between">
-          <span>HARMONYNET NEWS</span>
-          <span>지역과 대학, 사람을 잇는 콘텐츠 미디어</span>
-          <span suppressHydrationWarning>{new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric', weekday: 'short' }).format(new Date())}</span>
+        <div className="subpage-shell grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 sm:flex sm:justify-between">
+          <span className="whitespace-nowrap">HARMONYNET NEWS</span>
+          <span className="col-span-2 row-start-2 text-center sm:whitespace-nowrap">지역과 대학, 사람을 잇는 콘텐츠 미디어</span>
+          <span className="col-start-2 row-start-1 whitespace-nowrap text-right" suppressHydrationWarning>{new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric', weekday: 'short' }).format(new Date())}</span>
         </div>
       </div>
       <header className="subpage-header">
